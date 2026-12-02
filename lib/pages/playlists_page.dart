@@ -1,218 +1,297 @@
-import 'package:flutter/material.dart';
-import 'package:flutter/foundation.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
-import 'package:swipetunes/controllers/swipetunes_controller.dart';
-import 'package:swipetunes/models/swipe_log_entry.dart';
+import 'package:swipetunes/controllers/discover_controller.dart';
+import 'package:swipetunes/controllers/youtube_controller.dart';
+import 'package:swipetunes/models/youtube_playlist.dart';
+import 'package:swipetunes/utils/errors.dart';
+import 'package:swipetunes/widgets/common.dart';
 
+/// Choose which YouTube playlist seeds recommendations.
 class PlaylistsPage extends StatelessWidget {
-  const PlaylistsPage({super.key});
+  const PlaylistsPage({super.key, required this.onSeedSelected});
+
+  final VoidCallback onSeedSelected;
+
+  Future<void> _select(BuildContext context, YouTubePlaylist playlist) async {
+    final youtube = context.read<YouTubeController>();
+    final discover = context.read<DiscoverController>();
+    if (playlist.id == youtube.seedPlaylistId) {
+      onSeedSelected();
+      return;
+    }
+    await youtube.selectSeedPlaylist(playlist.id);
+    onSeedSelected();
+    await discover.loadBatch(reset: true);
+  }
 
   @override
   Widget build(BuildContext context) {
-    final controller = context.watch<SwipeTunesController>();
+    final youtube = context.watch<YouTubeController>();
+    final theme = Theme.of(context);
 
-    if (controller.activeSource != MusicSource.youtubeMusic) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Text(
-            'Playlist-based recommendations are available for YT Music.',
-            textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.titleMedium,
-          ),
+    Widget content;
+    if (youtube.isLoadingPlaylists && youtube.playlists.isEmpty) {
+      content = const Center(child: CircularProgressIndicator());
+    } else if (youtube.playlistsError != null && youtube.playlists.isEmpty) {
+      content = EmptyState(
+        icon: Icons.cloud_off_rounded,
+        isError: true,
+        title: 'Couldn\'t load your playlists',
+        message: youtube.playlistsError,
+        action: FilledButton.icon(
+          onPressed: youtube.loadPlaylists,
+          icon: const Icon(Icons.refresh_rounded),
+          label: const Text('Try again'),
         ),
+      );
+    } else if (youtube.playlists.isEmpty) {
+      content = EmptyState(
+        icon: Icons.queue_music_rounded,
+        title: 'No playlists on this account',
+        message:
+            'Add a few songs you love to a YouTube Music playlist, then '
+            'refresh. SwipeTunes uses its artists to find new music.',
+        action: FilledButton.icon(
+          onPressed: youtube.loadPlaylists,
+          icon: const Icon(Icons.refresh_rounded),
+          label: const Text('Refresh'),
+        ),
+      );
+    } else {
+      content = ListView.separated(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+        itemCount: youtube.playlists.length,
+        separatorBuilder: (_, _) => const SizedBox(height: 8),
+        itemBuilder: (context, index) {
+          final playlist = youtube.playlists[index];
+          final isSeed = playlist.id == youtube.seedPlaylistId;
+          final isSync = playlist.id == youtube.syncPlaylistId;
+          return Card(
+            child: ListTile(
+              selected: isSeed,
+              contentPadding: const EdgeInsets.fromLTRB(12, 6, 12, 6),
+              leading: TrackArtwork(
+                url: playlist.thumbnailUrl,
+                size: 52,
+                borderRadius: 8,
+              ),
+              title: Text(
+                playlist.title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              subtitle: Text(
+                [
+                  '${playlist.itemCount} songs',
+                  if (isSync) 'receives your likes',
+                ].join(' · '),
+              ),
+              trailing: isSeed
+                  ? const Chip(
+                      avatar: Icon(Icons.check_rounded, size: 18),
+                      label: Text('Seed'),
+                    )
+                  : null,
+              onTap: playlist.itemCount == 0
+                  ? null
+                  : () => _select(context, playlist),
+            ),
+          );
+        },
       );
     }
 
-    if (controller.isLoadingYouTubePlaylists) {
-      return const Center(child: CircularProgressIndicator());
-    }
-
-    return Padding(
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: controller.loadYouTubePlaylists,
-                  icon: const Icon(Icons.refresh_rounded),
-                  label: const Text('Refresh Playlists'),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: FilledButton.icon(
-                  onPressed: () => _showCreatePlaylistDialog(context),
-                  icon: const Icon(Icons.playlist_add_rounded),
-                  label: const Text('Create Playlist'),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          if (kDebugMode && controller.youtubeDebugLine != null)
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 720),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
             Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: Text(
-                'DEBUG: ${controller.youtubeDebugLine}',
-                textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: Colors.amberAccent,
-                    ),
-              ),
-            ),
-          if (controller.youTubePlaylists.isEmpty)
-            Expanded(
-              child: Center(
-                child: Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(22),
-                    child: Text(
-                      'No playlists found. Create one to use as your recommendation seed.',
-                      textAlign: TextAlign.center,
-                      style: Theme.of(context).textTheme.bodyLarge,
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Seed playlist',
+                    style: theme.textTheme.titleLarge?.copyWith(
+                      fontWeight: FontWeight.w700,
                     ),
                   ),
-                ),
-              ),
-            )
-          else
-            Expanded(
-              child: ListView.builder(
-                itemCount: controller.youTubePlaylists.length,
-                itemBuilder: (context, index) {
-                  final playlist = controller.youTubePlaylists[index];
-                  final isSelected =
-                      playlist.id == controller.selectedYouTubePlaylistId;
-
-                  return Card(
-                    child: ListTile(
-                      leading: ClipRRect(
-                        borderRadius: BorderRadius.circular(8),
-                        child: playlist.thumbnailUrl.isEmpty
+                  const SizedBox(height: 4),
+                  Text(
+                    'Pick a playlist that represents your taste. Recommendations '
+                    'come from artists similar to the ones in it.',
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Discovery only'),
+                    subtitle: const Text(
+                      'Skip artists that are already in the seed playlist.',
+                    ),
+                    value: context.select<DiscoverController, bool>(
+                      (d) => d.discoveryOnly,
+                    ),
+                    onChanged: (value) => context
+                        .read<DiscoverController>()
+                        .setDiscoveryOnly(value),
+                  ),
+                  const SizedBox(height: 4),
+                  Wrap(
+                    spacing: 12,
+                    runSpacing: 8,
+                    children: [
+                      OutlinedButton.icon(
+                        onPressed: youtube.isLoadingPlaylists
+                            ? null
+                            : youtube.loadPlaylists,
+                        icon: youtube.isLoadingPlaylists
                             ? const SizedBox(
-                                width: 52,
-                                height: 52,
-                                child: ColoredBox(
-                                  color: Color(0xFFEAF6EF),
-                                  child: Icon(
-                                    Icons.queue_music_rounded,
-                                    color: Colors.black54,
-                                  ),
+                                width: 16,
+                                height: 16,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
                                 ),
                               )
-                            : Image.network(
-                                playlist.thumbnailUrl,
-                                width: 52,
-                                height: 52,
-                                fit: BoxFit.cover,
-                                errorBuilder: (context, error, stackTrace) =>
-                                    const SizedBox(
-                                  width: 52,
-                                  height: 52,
-                                  child: ColoredBox(
-                                    color: Color(0xFFEAF6EF),
-                                    child: Icon(
-                                      Icons.broken_image_outlined,
-                                      color: Colors.black54,
-                                    ),
-                                  ),
-                                ),
-                              ),
+                            : const Icon(Icons.refresh_rounded),
+                        label: const Text('Refresh'),
                       ),
-                      title: Text(playlist.title),
-                      subtitle: Text('${playlist.itemCount} tracks'),
-                      trailing: Container(
-                        width: 32,
-                        height: 32,
-                        decoration: BoxDecoration(
-                          color: isSelected
-                              ? const Color(0xFF8EDFC6)
-                              : const Color(0xFFECE7CA),
-                          shape: BoxShape.circle,
+                      OutlinedButton.icon(
+                        onPressed: () => showDialog<void>(
+                          context: context,
+                          builder: (_) => const _CreatePlaylistDialog(),
                         ),
-                        child: Icon(
-                          isSelected
-                              ? Icons.check_rounded
-                              : Icons.radio_button_unchecked_rounded,
-                          size: 18,
-                          color: Colors.black87,
-                        ),
+                        icon: const Icon(Icons.playlist_add_rounded),
+                        label: const Text('New playlist'),
                       ),
-                      onTap: () =>
-                          controller.selectYouTubePlaylist(playlist.id),
+                    ],
+                  ),
+                  if (youtube.playlistsError != null &&
+                      youtube.playlists.isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    NoticeBanner(
+                      kind: NoticeKind.error,
+                      message: youtube.playlistsError!,
+                      actionLabel: 'Retry',
+                      onAction: youtube.loadPlaylists,
                     ),
-                  );
-                },
+                  ],
+                ],
               ),
             ),
-        ],
+            Expanded(child: content),
+          ],
+        ),
       ),
     );
   }
+}
 
-  Future<void> _showCreatePlaylistDialog(BuildContext context) async {
-    final titleController = TextEditingController();
-    final descriptionController = TextEditingController();
-    final controller = context.read<SwipeTunesController>();
+class _CreatePlaylistDialog extends StatefulWidget {
+  const _CreatePlaylistDialog();
 
-    await showDialog<void>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Create YouTube Playlist'),
-        content: Column(
+  @override
+  State<_CreatePlaylistDialog> createState() => _CreatePlaylistDialogState();
+}
+
+class _CreatePlaylistDialogState extends State<_CreatePlaylistDialog> {
+  final _title = TextEditingController();
+  final _description = TextEditingController();
+  bool _isSaving = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _title.dispose();
+    _description.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    final title = _title.text.trim();
+    if (title.isEmpty) {
+      setState(() => _error = 'Give the playlist a name.');
+      return;
+    }
+    setState(() {
+      _isSaving = true;
+      _error = null;
+    });
+
+    try {
+      await context.read<YouTubeController>().createPlaylist(
+        title: title,
+        description: _description.text.trim(),
+      );
+      if (mounted) {
+        Navigator.of(context).pop();
+        showSnack(context, 'Created "$title". It\'s private on YouTube.');
+      }
+    } catch (error) {
+      if (mounted) {
+        setState(() {
+          _isSaving = false;
+          _error = describeError(error);
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('New YouTube playlist'),
+      content: SizedBox(
+        width: 400,
+        child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             TextField(
-              controller: titleController,
-              decoration: const InputDecoration(
-                labelText: 'Playlist name',
-              ),
+              controller: _title,
+              autofocus: true,
+              enabled: !_isSaving,
+              textInputAction: TextInputAction.next,
+              decoration: const InputDecoration(labelText: 'Name'),
             ),
             const SizedBox(height: 8),
             TextField(
-              controller: descriptionController,
+              controller: _description,
+              enabled: !_isSaving,
+              onSubmitted: (_) => _submit(),
               decoration: const InputDecoration(
                 labelText: 'Description (optional)',
               ),
             ),
+            if (_error != null) ...[
+              const SizedBox(height: 12),
+              Text(
+                _error!,
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
+            ],
           ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () async {
-              final title = titleController.text.trim();
-              if (title.isEmpty) {
-                return;
-              }
-
-              final message = await controller.createYouTubePlaylist(
-                title: title,
-                description: descriptionController.text.trim(),
-              );
-
-              if (!context.mounted) {
-                return;
-              }
-
-              Navigator.of(context).pop();
-              ScaffoldMessenger.of(context)
-                ..hideCurrentSnackBar()
-                ..showSnackBar(SnackBar(content: Text(message)));
-            },
-            child: const Text('Create'),
-          ),
-        ],
       ),
+      actions: [
+        TextButton(
+          onPressed: _isSaving ? null : () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: _isSaving ? null : _submit,
+          child: _isSaving
+              ? const SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Text('Create'),
+        ),
+      ],
     );
-
-    titleController.dispose();
-    descriptionController.dispose();
   }
 }

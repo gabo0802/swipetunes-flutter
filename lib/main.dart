@@ -1,30 +1,11 @@
-import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
-import 'package:swipetunes/controllers/swipetunes_controller.dart';
-import 'package:swipetunes/services/google_auth_service.dart';
-import 'package:swipetunes/services/music_repository.dart';
-import 'package:swipetunes/services/spotify_service.dart';
-import 'package:swipetunes/services/swipe_history_storage.dart';
-import 'package:swipetunes/services/youtube_data_service.dart';
-import 'package:swipetunes/swipetunes_app.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:just_audio_media_kit/just_audio_media_kit.dart';
+import 'package:swipetunes/app_controllers.dart';
 
 void main() {
-  runApp(const SwipeTunesRoot());
-}
+  WidgetsFlutterBinding.ensureInitialized();
+  // just_audio has no native Windows/Linux backend; media_kit provides one.
+  JustAudioMediaKit.ensureInitialized(windows: true, linux: true);
 
-class SwipeTunesRoot extends StatelessWidget {
-  const SwipeTunesRoot({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return ChangeNotifierProvider(
-      create: (_) => SwipeTunesController(
-        MusicRepository(SpotifyService(), YouTubeDataService()),
-        SwipeHistoryStorage(),
-        GoogleAuthService(GoogleOAuthConfig.fromEnvironment()),
-        GoogleAuthStorage(),
-      )..bootstrap(),
-      child: const SwipeTunesApp(),
-    );
-  }
+  runApp(SwipeTunesRoot(controllers: AppControllers.production()));
 }
