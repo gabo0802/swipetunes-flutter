@@ -11,7 +11,6 @@ class LoginPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final auth = context.watch<AuthController>();
     final theme = Theme.of(context);
-    final colors = SwipeColors.of(context);
     final isSigningIn = auth.status == AuthStatus.signingIn;
 
     return Scaffold(
@@ -26,11 +25,7 @@ class LoginPage extends StatelessWidget {
                   Text(
                     'swipetunes',
                     textAlign: TextAlign.center,
-                    style: theme.textTheme.displayMedium?.copyWith(
-                      color: colors.brand,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: -1.4,
-                    ),
+                    style: SwipeType.wordmark(44),
                   ),
                   const SizedBox(height: 10),
                   Text(

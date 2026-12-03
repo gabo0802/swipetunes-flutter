@@ -74,7 +74,6 @@ class _HomeShellState extends State<HomeShell> {
     final likedCount = context.select<LibraryController, int>(
       (l) => l.likedSongs.length,
     );
-    final colors = SwipeColors.of(context);
     final isWide = MediaQuery.sizeOf(context).width >= 760;
 
     final destinations = [
@@ -133,11 +132,7 @@ class _HomeShellState extends State<HomeShell> {
       appBar: AppBar(
         title: Text(
           'swipetunes',
-          style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-            color: colors.brand,
-            fontWeight: FontWeight.w800,
-            letterSpacing: -0.8,
-          ),
+          style: SwipeType.wordmark(24),
         ),
         actions: [
           if (seed != null && MediaQuery.sizeOf(context).width >= 520)

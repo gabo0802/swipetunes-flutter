@@ -181,7 +181,7 @@ class _SyncCard extends StatelessWidget {
               children: [
                 Icon(
                   Icons.cloud_upload_outlined,
-                  color: SwipeColors.of(context).brand,
+                  color: theme.colorScheme.onSurface,
                 ),
                 const SizedBox(width: 10),
                 Expanded(

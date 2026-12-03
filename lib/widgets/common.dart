@@ -22,7 +22,7 @@ class TrackArtwork extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final placeholder = ColoredBox(
-      color: SwipeColors.of(context).likeContainer,
+      color: SwipeColors.of(context).surfaceHigh,
       child: Center(
         child: Icon(
           Icons.music_note_rounded,
@@ -152,7 +152,7 @@ class EmptyState extends StatelessWidget {
                     size: 48,
                     color: isError
                         ? theme.colorScheme.error
-                        : SwipeColors.of(context).brand,
+                        : theme.colorScheme.onSurface,
                   ),
                   const SizedBox(height: 12),
                   Text(
