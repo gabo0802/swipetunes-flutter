@@ -130,10 +130,7 @@ class _HomeShellState extends State<HomeShell> {
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(
-          'swipetunes',
-          style: SwipeType.wordmark(24),
-        ),
+        title: Text('swipetunes', style: SwipeType.wordmark(24)),
         actions: [
           if (seed != null && MediaQuery.sizeOf(context).width >= 520)
             Padding(

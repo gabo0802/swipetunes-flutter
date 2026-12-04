@@ -151,17 +151,19 @@ class SwipeableCardState extends State<SwipeableCard>
                       _Stamp(
                         label: 'LIKE',
                         color: colors.like,
+                        onColor: colors.onLike,
                         opacity: progress,
                         alignment: Alignment.topLeft,
-                        angle: -math.pi / 14,
+                        angle: -math.pi / 24,
                       ),
                     if (progress < 0)
                       _Stamp(
                         label: 'NOPE',
                         color: colors.nope,
+                        onColor: colors.onNope,
                         opacity: -progress,
                         alignment: Alignment.topRight,
-                        angle: math.pi / 14,
+                        angle: math.pi / 24,
                       ),
                   ],
                 ),
@@ -178,6 +180,7 @@ class _Stamp extends StatelessWidget {
   const _Stamp({
     required this.label,
     required this.color,
+    required this.onColor,
     required this.opacity,
     required this.alignment,
     required this.angle,
@@ -185,6 +188,7 @@ class _Stamp extends StatelessWidget {
 
   final String label;
   final Color color;
+  final Color onColor;
   final double opacity;
   final Alignment alignment;
   final double angle;
@@ -194,7 +198,7 @@ class _Stamp extends StatelessWidget {
     return Positioned.fill(
       child: IgnorePointer(
         child: Padding(
-          padding: const EdgeInsets.all(32),
+          padding: const EdgeInsets.all(20),
           child: Align(
             alignment: alignment,
             child: Opacity(
@@ -203,22 +207,19 @@ class _Stamp extends StatelessWidget {
                 angle: angle,
                 child: Container(
                   padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 6,
+                    horizontal: 12,
+                    vertical: 4,
                   ),
                   decoration: BoxDecoration(
-                    color: Colors.black.withValues(alpha: 0.35),
-                    border: Border.all(color: color, width: 4),
-                    borderRadius: BorderRadius.circular(10),
+                    color: color,
+                    borderRadius: BorderRadius.circular(4),
                   ),
                   child: Text(
                     label,
-                    style: TextStyle(
-                      color: color,
-                      fontSize: 34,
-                      fontWeight: FontWeight.w900,
-                      letterSpacing: 2,
-                    ),
+                    style: SwipeType.display(
+                      36,
+                      color: onColor,
+                    ).copyWith(letterSpacing: 1),
                   ),
                 ),
               ),
