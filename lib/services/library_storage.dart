@@ -15,7 +15,7 @@ class LibraryStorage {
   static const String _discoveryOnlyKey = 'discovery_only_v1';
 
   Future<bool> loadDiscoveryOnly() async =>
-      (await _prefs).getBool(_discoveryOnlyKey) ?? true;
+      (await _prefs).getBool(_discoveryOnlyKey) ?? false;
 
   Future<void> saveDiscoveryOnly(bool value) async =>
       (await _prefs).setBool(_discoveryOnlyKey, value);

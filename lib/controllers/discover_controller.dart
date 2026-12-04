@@ -51,7 +51,7 @@ class DiscoverController extends ChangeNotifier {
   /// Seed playlist and batch each queued track came from.
   final Map<String, (String, String)> _origin = {};
   final List<SwipeLogEntry> _undoStack = [];
-  bool _discoveryOnly = true;
+  bool _discoveryOnly = false;
   int _index = 0;
   DiscoverStatus _status = DiscoverStatus.idle;
   String? _errorMessage;
@@ -82,7 +82,8 @@ class DiscoverController extends ChangeNotifier {
   List<SongTrack> upcoming(int count) =>
       _queue.skip(_index + 1).take(count).toList();
 
-  /// Skip artists already in the seed playlist (on by default).
+  /// Skip artists already in the seed playlist (off by default, so the
+  /// playlist's own artists can come up too).
   bool get discoveryOnly => _discoveryOnly;
 
   Future<void> init() async {
