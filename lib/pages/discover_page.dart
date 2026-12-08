@@ -194,7 +194,11 @@ class _DiscoverPageState extends State<DiscoverPage> {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           textDirection: TextDirection.rtl,
-          children: [details, const SizedBox(width: gap), cover],
+          children: [
+            details,
+            const SizedBox(width: gap),
+            cover,
+          ],
         ),
       ),
     );

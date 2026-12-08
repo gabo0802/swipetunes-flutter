@@ -80,7 +80,7 @@ class NoticeBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = SwipeColors.of(context);
-    final scheme = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
     final isError = kind == NoticeKind.error;
 
     return Semantics(
@@ -89,8 +89,8 @@ class NoticeBanner extends StatelessWidget {
         width: double.infinity,
         padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
         decoration: BoxDecoration(
-          color: isError ? colors.nopeContainer : colors.likeContainer,
-          borderRadius: BorderRadius.circular(14),
+          color: isError ? colors.nopeContainer : colors.surfaceHigh,
+          borderRadius: BorderRadius.circular(8),
         ),
         child: Row(
           children: [
@@ -98,15 +98,11 @@ class NoticeBanner extends StatelessWidget {
               isError
                   ? Icons.error_outline_rounded
                   : Icons.info_outline_rounded,
-              color: isError ? scheme.error : scheme.onSurface,
+              size: 20,
+              color: theme.colorScheme.onSurface,
             ),
             const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                message,
-                style: Theme.of(context).textTheme.bodyMedium,
-              ),
-            ),
+            Expanded(child: Text(message, style: theme.textTheme.bodyMedium)),
             if (actionLabel != null && onAction != null)
               TextButton(onPressed: onAction, child: Text(actionLabel!)),
           ],
@@ -116,7 +112,7 @@ class NoticeBanner extends StatelessWidget {
   }
 }
 
-/// Centered card for empty / error / loading states.
+/// Centered message for empty / error / loading states.
 class EmptyState extends StatelessWidget {
   const EmptyState({
     super.key,
@@ -136,52 +132,108 @@ class EmptyState extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colors = SwipeColors.of(context);
     return Center(
       child: SingleChildScrollView(
         padding: const EdgeInsets.all(24),
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 440),
-          child: Card(
-            child: Padding(
-              padding: const EdgeInsets.all(24),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    icon,
-                    size: 48,
-                    color: isError
-                        ? theme.colorScheme.error
-                        : theme.colorScheme.onSurface,
-                  ),
-                  const SizedBox(height: 12),
-                  Text(
-                    title,
-                    textAlign: TextAlign.center,
-                    style: theme.textTheme.titleLarge?.copyWith(
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  if (message != null) ...[
-                    const SizedBox(height: 8),
-                    Text(
-                      message!,
-                      textAlign: TextAlign.center,
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                  if (action != null) ...[const SizedBox(height: 18), action!],
-                ],
+          constraints: const BoxConstraints(maxWidth: 400),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                icon,
+                size: 36,
+                color: isError ? colors.nope : colors.mutedText,
               ),
-            ),
+              const SizedBox(height: 14),
+              Text(
+                title,
+                textAlign: TextAlign.center,
+                style: SwipeType.display(30),
+              ),
+              if (message != null) ...[
+                const SizedBox(height: 8),
+                Text(
+                  message!,
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: colors.mutedText,
+                    height: 1.45,
+                  ),
+                ),
+              ],
+              if (action != null) ...[const SizedBox(height: 20), action!],
+            ],
           ),
         ),
       ),
     );
   }
 }
+
+/// Page padding for the tabs: roomy on desktop, tight on phones.
+EdgeInsets pagePadding(BoxConstraints constraints) => constraints.maxWidth < 600
+    ? const EdgeInsets.fromLTRB(16, 8, 16, 24)
+    : const EdgeInsets.fromLTRB(44, 36, 44, 32);
+
+/// Big condensed page title with a quiet count or note after it.
+class PageHeader extends StatelessWidget {
+  const PageHeader({
+    super.key,
+    required this.title,
+    this.meta,
+    this.trailing,
+    this.compact = false,
+  });
+
+  final String title;
+  final String? meta;
+  final Widget? trailing;
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = SwipeColors.of(context);
+    final heading = Wrap(
+      crossAxisAlignment: WrapCrossAlignment.end,
+      spacing: 12,
+      runSpacing: 2,
+      children: [
+        Semantics(
+          header: true,
+          child: Text(title, style: SwipeType.display(compact ? 36 : 46)),
+        ),
+        if (meta != null)
+          Padding(
+            padding: EdgeInsets.only(bottom: compact ? 4 : 6),
+            child: Text(
+              meta!,
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                color: colors.mutedText,
+                fontWeight: FontWeight.w500,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+          ),
+      ],
+    );
+    if (trailing == null) {
+      return heading;
+    }
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        Expanded(child: heading),
+        const SizedBox(width: 12),
+        trailing!,
+      ],
+    );
+  }
+}
+
+/// "1 song" / "3 songs".
+String plural(int count, String noun) => '$count $noun${count == 1 ? '' : 's'}';
 
 void showSnack(BuildContext context, String message, {SnackBarAction? action}) {
   ScaffoldMessenger.of(context)

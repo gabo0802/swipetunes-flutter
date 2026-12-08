@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:swipetunes/app_controllers.dart';
+import 'package:swipetunes/pages/home_shell.dart';
 
 import 'support/fakes.dart';
 
@@ -123,6 +124,6 @@ void main() {
 
     expect(controllers.library.history.single.track, first);
     expect(controllers.library.history.single.action.name, 'dismissed');
-    expect(find.byType(NavigationRail), findsOneWidget);
+    expect(find.byType(HomeSidebar), findsOneWidget);
   });
 }
