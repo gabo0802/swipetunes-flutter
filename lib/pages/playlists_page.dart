@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import 'package:swipetunes/controllers/discover_controller.dart';
 import 'package:swipetunes/controllers/youtube_controller.dart';
 import 'package:swipetunes/models/youtube_playlist.dart';
+import 'package:swipetunes/theme.dart';
 import 'package:swipetunes/utils/errors.dart';
 import 'package:swipetunes/widgets/common.dart';
 
@@ -58,92 +59,58 @@ class PlaylistsPage extends StatelessWidget {
         ),
       );
     } else {
-      content = ListView.separated(
-        padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+      content = ListView.builder(
+        padding: const EdgeInsets.only(bottom: 24),
         itemCount: youtube.playlists.length,
-        separatorBuilder: (_, _) => const SizedBox(height: 8),
         itemBuilder: (context, index) {
           final playlist = youtube.playlists[index];
-          final isSeed = playlist.id == youtube.seedPlaylistId;
-          final isSync = playlist.id == youtube.syncPlaylistId;
-          return Card(
-            child: ListTile(
-              selected: isSeed,
-              contentPadding: const EdgeInsets.fromLTRB(12, 6, 12, 6),
-              leading: TrackArtwork(
-                url: playlist.thumbnailUrl,
-                size: 52,
-                borderRadius: 8,
-              ),
-              title: Text(
-                playlist.title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-              subtitle: Text(
-                [
-                  '${playlist.itemCount} songs',
-                  if (isSync) 'receives your likes',
-                ].join(' · '),
-              ),
-              trailing: isSeed
-                  ? const Chip(
-                      avatar: Icon(Icons.check_rounded, size: 18),
-                      label: Text('Seed'),
-                    )
-                  : null,
-              onTap: playlist.itemCount == 0
-                  ? null
-                  : () => _select(context, playlist),
-            ),
+          return _PlaylistRow(
+            playlist: playlist,
+            isSeed: playlist.id == youtube.seedPlaylistId,
+            isSync: playlist.id == youtube.syncPlaylistId,
+            onTap: playlist.itemCount == 0
+                ? null
+                : () => _select(context, playlist),
           );
         },
       );
     }
 
-    return Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 720),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+    final colors = SwipeColors.of(context);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final compact = constraints.maxWidth < 600;
+        final padding = pagePadding(constraints);
+        return Align(
+          alignment: Alignment.topLeft,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: 760 + padding.horizontal),
+            child: Padding(
+              padding: padding.copyWith(bottom: 0),
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text(
-                    'Seed playlist',
-                    style: theme.textTheme.titleLarge?.copyWith(
-                      fontWeight: FontWeight.w700,
-                    ),
+                  PageHeader(
+                    title: 'Seed playlist',
+                    meta: youtube.playlists.isEmpty
+                        ? null
+                        : plural(youtube.playlists.length, 'playlist'),
+                    compact: compact,
                   ),
-                  const SizedBox(height: 4),
+                  const SizedBox(height: 8),
                   Text(
                     'Pick a playlist that represents your taste. Recommendations '
-                    'come from artists similar to the ones in it.',
+                    'come from its artists and ones that sound like them.',
                     style: theme.textTheme.bodyMedium?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
+                      color: colors.mutedText,
+                      height: 1.45,
                     ),
                   ),
-                  const SizedBox(height: 4),
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('Discovery only'),
-                    subtitle: const Text(
-                      'Skip artists that are already in the seed playlist.',
-                    ),
-                    value: context.select<DiscoverController, bool>(
-                      (d) => d.discoveryOnly,
-                    ),
-                    onChanged: (value) => context
-                        .read<DiscoverController>()
-                        .setDiscoveryOnly(value),
-                  ),
-                  const SizedBox(height: 4),
+                  const SizedBox(height: 14),
                   Wrap(
-                    spacing: 12,
+                    spacing: 10,
                     runSpacing: 8,
+                    crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
                       OutlinedButton.icon(
                         onPressed: youtube.isLoadingPlaylists
@@ -157,7 +124,7 @@ class PlaylistsPage extends StatelessWidget {
                                   strokeWidth: 2,
                                 ),
                               )
-                            : const Icon(Icons.refresh_rounded),
+                            : const Icon(Icons.refresh_rounded, size: 19),
                         label: const Text('Refresh'),
                       ),
                       OutlinedButton.icon(
@@ -165,14 +132,29 @@ class PlaylistsPage extends StatelessWidget {
                           context: context,
                           builder: (_) => const _CreatePlaylistDialog(),
                         ),
-                        icon: const Icon(Icons.playlist_add_rounded),
+                        icon: const Icon(Icons.playlist_add_rounded, size: 19),
                         label: const Text('New playlist'),
                       ),
                     ],
                   ),
+                  const SizedBox(height: 6),
+                  SwitchListTile(
+                    contentPadding: const EdgeInsets.only(left: 2),
+                    title: const Text('Discovery only'),
+                    subtitle: Text(
+                      'Skip artists that are already in the seed playlist.',
+                      style: TextStyle(color: colors.mutedText),
+                    ),
+                    value: context.select<DiscoverController, bool>(
+                      (d) => d.discoveryOnly,
+                    ),
+                    onChanged: (value) => context
+                        .read<DiscoverController>()
+                        .setDiscoveryOnly(value),
+                  ),
                   if (youtube.playlistsError != null &&
                       youtube.playlists.isNotEmpty) ...[
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 8),
                     NoticeBanner(
                       kind: NoticeKind.error,
                       message: youtube.playlistsError!,
@@ -180,11 +162,109 @@ class PlaylistsPage extends StatelessWidget {
                       onAction: youtube.loadPlaylists,
                     ),
                   ],
+                  Padding(
+                    padding: const EdgeInsets.only(top: 10),
+                    child: Divider(height: 1, color: colors.line),
+                  ),
+                  const SizedBox(height: 6),
+                  Expanded(child: content),
                 ],
               ),
             ),
-            Expanded(child: content),
-          ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _PlaylistRow extends StatelessWidget {
+  const _PlaylistRow({
+    required this.playlist,
+    required this.isSeed,
+    required this.isSync,
+    required this.onTap,
+  });
+
+  final YouTubePlaylist playlist;
+  final bool isSeed;
+  final bool isSync;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = SwipeColors.of(context);
+    final empty = playlist.itemCount == 0;
+
+    return Semantics(
+      selected: isSeed,
+      child: Padding(
+        padding: const EdgeInsets.only(bottom: 2),
+        child: Material(
+          color: isSeed ? colors.surfaceHigh : Colors.transparent,
+          borderRadius: BorderRadius.circular(8),
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(8),
+            hoverColor: colors.surfaceHigh,
+            child: Opacity(
+              opacity: empty ? 0.55 : 1,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+                child: Row(
+                  children: [
+                    TrackArtwork(
+                      url: playlist.thumbnailUrl,
+                      size: 52,
+                      borderRadius: 4,
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            playlist.title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.bodyLarge?.copyWith(
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          const SizedBox(height: 1),
+                          Text(
+                            [
+                              empty
+                                  ? 'Empty'
+                                  : plural(playlist.itemCount, 'song'),
+                              if (isSync) 'receives your likes',
+                            ].join(' · '),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              color: colors.mutedText,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (isSeed) ...[
+                      const SizedBox(width: 12),
+                      Icon(
+                        Icons.check_rounded,
+                        size: 18,
+                        color: theme.colorScheme.onSurface,
+                      ),
+                      const SizedBox(width: 4),
+                      Text('Seed', style: theme.textTheme.labelLarge),
+                      const SizedBox(width: 6),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+          ),
         ),
       ),
     );

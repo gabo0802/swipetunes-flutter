@@ -41,18 +41,21 @@ FakeCatalog richCatalog() => FakeCatalog(
 
 void main() {
   group('candidates', () {
-    test('uses related artists and radio, never the seed itself', () async {
-      final tracks = await engineFor(richCatalog())
-          .recommend(seedArtistNames: ['Seed Artist']);
+    test(
+      'discovery only uses related artists and radio, never the seed',
+      () async {
+        final tracks = await engineFor(richCatalog())
+            .recommend(seedArtistNames: ['Seed Artist'], discoveryOnly: true);
 
-      expect(tracks, hasLength(20));
-      expect(tracks.map((t) => t.artistId), isNot(contains('1')));
-      expect(
-        tracks.map((t) => t.artistId).toSet().intersection({'2', '3'}),
-        isNotEmpty,
-      );
-      expect(tracks.any((t) => int.parse(t.artistId!) >= 100), isTrue);
-    });
+        expect(tracks, hasLength(20));
+        expect(tracks.map((t) => t.artistId), isNot(contains('1')));
+        expect(
+          tracks.map((t) => t.artistId).toSet().intersection({'2', '3'}),
+          isNotEmpty,
+        );
+        expect(tracks.any((t) => int.parse(t.artistId!) >= 100), isTrue);
+      },
+    );
 
     test('caps every artist at two cards per batch', () async {
       final tracks = await engineFor(richCatalog())
@@ -70,15 +73,16 @@ void main() {
       final tracks = await engineFor(catalog).recommend(
         // Accents and punctuation differ from the catalog's spelling.
         seedArtistNames: ['Seed Artist', "Oscar D'Leon", 'Artist 2'],
+        discoveryOnly: true,
       );
       final artists = tracks.map((t) => t.artist).toSet();
       expect(artists, isNot(contains("Oscar D'León")));
       expect(artists, isNot(contains('Artist 2')));
     });
 
-    test('with discovery off, playlist artists can appear', () async {
+    test('by default, playlist artists can appear', () async {
       final tracks = await engineFor(richCatalog())
-          .recommend(seedArtistNames: ['Seed Artist'], discoveryOnly: false);
+          .recommend(seedArtistNames: ['Seed Artist']);
       expect(tracks.map((t) => t.artistId), contains('1'));
     });
 

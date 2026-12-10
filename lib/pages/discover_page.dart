@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -7,6 +9,7 @@ import 'package:swipetunes/controllers/youtube_controller.dart';
 import 'package:swipetunes/models/song_track.dart';
 import 'package:swipetunes/models/swipe_log_entry.dart';
 import 'package:swipetunes/theme.dart';
+import 'package:swipetunes/utils/cover_color.dart';
 import 'package:swipetunes/widgets/common.dart';
 import 'package:swipetunes/widgets/swipeable_card.dart';
 
@@ -60,6 +63,8 @@ class _DiscoverPageState extends State<DiscoverPage> {
     }
   }
 
+  /// Warms the image cache and the cover-color cache for the next cards, so
+  /// the artwork and the theme tint are ready when they come up.
   void _precacheUpcoming(DiscoverController controller) {
     final upcoming = controller
         .upcoming(3)
@@ -77,7 +82,7 @@ class _DiscoverPageState extends State<DiscoverPage> {
           NetworkImage(track.albumArtUrl),
           context,
           onError: (_, _) {},
-        );
+        ).then((_) => CoverColors.of(track.albumArtUrl));
       }
     });
   }
@@ -94,7 +99,6 @@ class _DiscoverPageState extends State<DiscoverPage> {
 
     _precacheUpcoming(controller);
     final next = controller.upcoming(1).firstOrNull;
-    final isWide = MediaQuery.sizeOf(context).width >= 760;
 
     return CallbackShortcuts(
       bindings: {
@@ -116,72 +120,139 @@ class _DiscoverPageState extends State<DiscoverPage> {
         autofocus: true,
         child: LayoutBuilder(
           builder: (context, constraints) {
-            // Shrink the card on short windows so the controls stay visible
-            // without scrolling (~290px is needed below/around the artwork).
-            final cardWidth = (constraints.maxHeight - 290)
-                .clamp(220.0, 440.0)
-                .clamp(0.0, constraints.maxWidth - 32);
-            return Center(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 440),
-                  child: Column(
-                    children: [
-                      SizedBox(
-                        width: cardWidth,
-                        child: Stack(
-                          children: [
-                            if (next != null)
-                              Positioned.fill(
-                                child: IgnorePointer(
-                                  child: Transform.translate(
-                                    offset: const Offset(0, 12),
-                                    child: Transform.scale(
-                                      scale: 0.95,
-                                      child: Opacity(
-                                        opacity: 0.55,
-                                        child: _TrackCard(
-                                          track: next,
-                                          isBackground: true,
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            SwipeableCard(
-                              key: _cardKey,
-                              cardId: track.id,
-                              onSwiped: controller.swipe,
-                              child: _TrackCard(track: track),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 20),
-                      _Controls(
-                        controller: controller,
-                        track: track,
-                        onSwipe: _swipe,
-                        onOpenExternally: _openExternally,
-                      ),
-                      const SizedBox(height: 14),
-                      Text(
-                        isWide
-                            ? 'Drag the card, or use ← →  ·  Space to play  ·  Ctrl+Z to undo  ·  Enter to open'
-                            : 'Swipe right to like, left to skip',
-                        textAlign: TextAlign.center,
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: Theme.of(context).colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
-                  ),
+            final wide =
+                constraints.maxWidth >= 860 && constraints.maxHeight >= 460;
+            return wide
+                ? _buildWide(constraints, controller, track, next)
+                : _buildStacked(constraints, controller, track, next);
+          },
+        ),
+      ),
+    );
+  }
+
+  /// Desktop: cover on the left, details and controls on the right. Only the
+  /// cover is draggable.
+  Widget _buildWide(
+    BoxConstraints constraints,
+    DiscoverController controller,
+    SongTrack track,
+    SongTrack? next,
+  ) {
+    const detailsWidth = 360.0;
+    const gap = 64.0;
+    final coverSize = math
+        .min(
+          constraints.maxHeight - 120,
+          constraints.maxWidth - detailsWidth - gap - 64,
+        )
+        .clamp(240.0, 440.0);
+
+    final cover = SizedBox(
+      width: coverSize,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _Deck(
+            cardKey: _cardKey,
+            track: track,
+            next: next,
+            onSwiped: controller.swipe,
+            child: _Cover(track: track),
+          ),
+          const SizedBox(height: 14),
+          _PreviewProgress(controller: controller, track: track),
+        ],
+      ),
+    );
+    final details = SizedBox(
+      width: detailsWidth,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _TrackHeading(track: track, size: 48),
+          const SizedBox(height: 30),
+          _Controls(
+            controller: controller,
+            track: track,
+            onSwipe: _swipe,
+            onOpenExternally: _openExternally,
+            compact: false,
+          ),
+          if (next != null) _UpNext(track: next),
+        ],
+      ),
+    );
+
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 24),
+        // Laid out right-to-left so the cover is painted last: a dragged
+        // card slides over the details instead of under them. The cover
+        // still sits on the left.
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          textDirection: TextDirection.rtl,
+          children: [
+            details,
+            const SizedBox(width: gap),
+            cover,
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Phones and narrow windows: one column. The cover, progress and title
+  /// move together as the card.
+  Widget _buildStacked(
+    BoxConstraints constraints,
+    DiscoverController controller,
+    SongTrack track,
+    SongTrack? next,
+  ) {
+    // Leave ~300px for the title, progress and controls below the cover.
+    final width = math
+        .min(constraints.maxWidth - 40, constraints.maxHeight - 300)
+        .clamp(200.0, 440.0);
+
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
+        child: SizedBox(
+          width: width,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _Deck(
+                cardKey: _cardKey,
+                track: track,
+                next: next,
+                onSwiped: controller.swipe,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _Cover(track: track),
+                    const SizedBox(height: 12),
+                    _PreviewProgress(controller: controller, track: track),
+                    const SizedBox(height: 14),
+                    _TrackHeading(track: track, size: 34),
+                  ],
                 ),
               ),
-            );
-          },
+              const SizedBox(height: 20),
+              _Controls(
+                controller: controller,
+                track: track,
+                onSwipe: _swipe,
+                onOpenExternally: _openExternally,
+                compact: true,
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -280,77 +351,188 @@ class _DiscoverPageState extends State<DiscoverPage> {
   }
 }
 
-class _TrackCard extends StatelessWidget {
-  const _TrackCard({required this.track, this.isBackground = false});
+/// The draggable card with the next cover waiting underneath it, so a swipe
+/// reveals what's coming instead of an empty gap.
+class _Deck extends StatelessWidget {
+  const _Deck({
+    required this.cardKey,
+    required this.track,
+    required this.next,
+    required this.onSwiped,
+    required this.child,
+  });
+
+  final GlobalKey<SwipeableCardState> cardKey;
+  final SongTrack track;
+  final SongTrack? next;
+  final ValueChanged<SwipeAction> onSwiped;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return Stack(
+      children: [
+        if (next != null)
+          Positioned(
+            left: 0,
+            right: 0,
+            top: 0,
+            child: IgnorePointer(
+              child: ExcludeSemantics(
+                child: _Cover(track: next!, elevated: false),
+              ),
+            ),
+          ),
+        SwipeableCard(
+          key: cardKey,
+          cardId: track.id,
+          onSwiped: onSwiped,
+          child: child,
+        ),
+      ],
+    );
+  }
+}
+
+class _Cover extends StatelessWidget {
+  const _Cover({required this.track, this.elevated = true});
 
   final SongTrack track;
-  final bool isBackground;
+
+  /// False for the cover waiting underneath, so its shadow can't peek out.
+  final bool elevated;
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return AspectRatio(
+      aspectRatio: 1,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(6),
+          boxShadow: [
+            if (elevated)
+              BoxShadow(
+                color: Colors.black.withValues(alpha: isDark ? 0.5 : 0.22),
+                blurRadius: 40,
+                spreadRadius: -16,
+                offset: const Offset(0, 18),
+              ),
+          ],
+        ),
+        position: DecorationPosition.background,
+        child: DecoratedBox(
+          // Hairline so dark covers don't melt into a dark page.
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(6),
+            border: Border.all(
+              color: (isDark ? Colors.white : Colors.black).withValues(
+                alpha: 0.08,
+              ),
+            ),
+          ),
+          position: DecorationPosition.foreground,
+          child: TrackArtwork(
+            url: track.albumArtUrl,
+            borderRadius: 6,
+            semanticLabel: 'Cover art for ${track.name}',
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Thin progress bar with elapsed / total time. Not draggable: previews
+/// can't be scrubbed, so it doesn't pretend to be a slider.
+class _PreviewProgress extends StatelessWidget {
+  const _PreviewProgress({required this.controller, required this.track});
+
+  final DiscoverController controller;
+  final SongTrack track;
+
+  static String _format(Duration d) =>
+      '${d.inMinutes}:${(d.inSeconds % 60).toString().padLeft(2, '0')}';
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = SwipeColors.of(context);
+    final style = Theme.of(context).textTheme.bodySmall?.copyWith(
+      color: colors.mutedText,
+      fontFeatures: const [FontFeature.tabularFigures()],
+    );
+    final total = controller.previewDuration;
+
+    return StreamBuilder<Duration>(
+      stream: track.hasPreview ? controller.positionStream : null,
+      builder: (context, snapshot) {
+        final position = snapshot.data ?? Duration.zero;
+        final fraction = total.inMilliseconds == 0
+            ? 0.0
+            : (position.inMilliseconds / total.inMilliseconds).clamp(0.0, 1.0);
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            LinearProgressIndicator(
+              value: fraction,
+              minHeight: 3,
+              color: Theme.of(context).colorScheme.onSurface,
+              backgroundColor: colors.line,
+              semanticsLabel: 'Preview progress',
+            ),
+            const SizedBox(height: 7),
+            Row(
+              children: [
+                Text(
+                  track.hasPreview ? _format(position) : 'No preview',
+                  style: style,
+                ),
+                const Spacer(),
+                if (track.hasPreview) Text(_format(total), style: style),
+              ],
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _TrackHeading extends StatelessWidget {
+  const _TrackHeading({required this.track, required this.size});
+
+  final SongTrack track;
+  final double size;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final controller = context.read<DiscoverController>();
-
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            AspectRatio(
-              aspectRatio: 1,
-              child: TrackArtwork(
-                url: track.albumArtUrl,
-                borderRadius: 14,
-                semanticLabel: 'Cover art for ${track.name}',
-              ),
-            ),
-            const SizedBox(height: 10),
-            if (!isBackground && track.hasPreview)
-              StreamBuilder<Duration>(
-                stream: controller.positionStream,
-                builder: (context, snapshot) {
-                  final total = controller.previewDuration.inMilliseconds;
-                  final position = snapshot.data?.inMilliseconds ?? 0;
-                  return ClipRRect(
-                    borderRadius: BorderRadius.circular(4),
-                    child: LinearProgressIndicator(
-                      value: total == 0
-                          ? 0
-                          : (position / total).clamp(0.0, 1.0),
-                      minHeight: 4,
-                      semanticsLabel: 'Preview progress',
-                    ),
-                  );
-                },
-              )
-            else
-              const SizedBox(height: 4),
-            const SizedBox(height: 12),
-            Text(
-              track.name,
-              textAlign: TextAlign.center,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.headlineSmall?.copyWith(
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              track.artist,
-              textAlign: TextAlign.center,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.titleMedium?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-            ),
-            const SizedBox(height: 4),
-          ],
+    // Long titles step down a size rather than wrapping to four lines.
+    final titleSize = track.name.length > 32 ? size * 0.78 : size;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          track.name,
+          maxLines: 3,
+          overflow: TextOverflow.ellipsis,
+          style: SwipeType.display(titleSize),
         ),
-      ),
+        SizedBox(height: size * 0.2),
+        Text(
+          track.artist,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: theme.textTheme.titleLarge?.copyWith(
+            fontSize: size > 40 ? 20 : 17,
+            fontWeight: FontWeight.w500,
+          ),
+        ),
+        // The "why this song?" line (added on a parallel branch) goes here,
+        // as plain muted body text under the artist.
+      ],
     );
   }
 }
@@ -361,6 +543,7 @@ class _Controls extends StatelessWidget {
     required this.track,
     required this.onSwipe,
     required this.onOpenExternally,
+    required this.compact,
   });
 
   final DiscoverController controller;
@@ -368,110 +551,275 @@ class _Controls extends StatelessWidget {
   final ValueChanged<SwipeAction> onSwipe;
   final VoidCallback onOpenExternally;
 
+  /// Icon-only row with undo / open inline (phones).
+  final bool compact;
+
+  static const _undoTip = 'Undo last swipe (Ctrl+Z)';
+  static const _openTip = 'Open full song on YouTube Music (Enter)';
+
   @override
   Widget build(BuildContext context) {
     final colors = SwipeColors.of(context);
-    final scheme = Theme.of(context).colorScheme;
     final canPlay = track.hasPreview;
+    final undo = controller.canUndo ? controller.undo : null;
 
+    final skip = _SwipeButton(
+      tooltip: 'Skip (←)',
+      icon: Icons.close_rounded,
+      iconColor: colors.nope,
+      label: compact ? null : 'Skip',
+      keyHint: '←',
+      onPressed: () => onSwipe(SwipeAction.dismissed),
+    );
+    final like = _SwipeButton(
+      tooltip: 'Like (→)',
+      icon: Icons.favorite_rounded,
+      iconColor: colors.like,
+      label: compact ? null : 'Like',
+      keyHint: '→',
+      onPressed: () => onSwipe(SwipeAction.liked),
+    );
+    final play = _PlayButton(controller: controller, canPlay: canPlay);
+
+    final message =
+        controller.previewError ??
+        (canPlay
+            ? null
+            : 'No preview for this song. Open it on YouTube Music to listen.');
+    final messageText = message == null
+        ? null
+        : Text(
+            message,
+            style: Theme.of(context).textTheme.bodySmall
+                ?.copyWith(color: colors.mutedText),
+          );
+
+    if (compact) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            children: [
+              _SquareIconButton(
+                tooltip: _undoTip,
+                icon: Icons.undo_rounded,
+                onPressed: undo,
+              ),
+              const SizedBox(width: 8),
+              Expanded(child: skip),
+              const SizedBox(width: 8),
+              play,
+              const SizedBox(width: 8),
+              Expanded(child: like),
+              const SizedBox(width: 8),
+              _SquareIconButton(
+                tooltip: _openTip,
+                icon: Icons.open_in_new_rounded,
+                onPressed: onOpenExternally,
+              ),
+            ],
+          ),
+          if (messageText != null) ...[const SizedBox(height: 10), messageText],
+        ],
+      );
+    }
+
+    final quiet = TextButton.styleFrom(
+      foregroundColor: colors.mutedText,
+      padding: const EdgeInsets.symmetric(horizontal: 8),
+      minimumSize: const Size(0, 36),
+    );
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
       children: [
         Row(
-          mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            _RoundButton(
-              tooltip: 'Undo last swipe (Ctrl+Z)',
-              icon: Icons.undo_rounded,
-              size: 48,
-              background: scheme.surface,
-              foreground: scheme.onSurface,
-              border: scheme.outline,
-              onPressed: controller.canUndo ? controller.undo : null,
-            ),
-            const SizedBox(width: 12),
-            _RoundButton(
-              tooltip: 'Skip (←)',
-              icon: Icons.close_rounded,
-              size: 68,
-              background: colors.nope,
-              foreground: colors.onNope,
-              onPressed: () => onSwipe(SwipeAction.dismissed),
-            ),
-            const SizedBox(width: 12),
-            _RoundButton(
-              tooltip: !canPlay
-                  ? 'No preview available'
-                  : controller.isPlaying
-                  ? 'Pause preview (Space)'
-                  : 'Play preview (Space)',
-              icon: controller.isPlaying
-                  ? Icons.pause_rounded
-                  : Icons.play_arrow_rounded,
-              size: 60,
-              background: scheme.primary,
-              foreground: scheme.onPrimary,
-              isLoading: controller.isPreviewLoading,
-              onPressed: canPlay ? controller.togglePlayback : null,
-            ),
-            const SizedBox(width: 12),
-            _RoundButton(
-              tooltip: 'Like (→)',
-              icon: Icons.favorite_rounded,
-              size: 68,
-              background: colors.like,
-              foreground: colors.onLike,
-              onPressed: () => onSwipe(SwipeAction.liked),
-            ),
-            const SizedBox(width: 12),
-            _RoundButton(
-              tooltip: 'Open full song on YouTube Music (Enter)',
-              icon: Icons.open_in_new_rounded,
-              size: 48,
-              background: scheme.surface,
-              foreground: scheme.onSurface,
-              border: scheme.outline,
-              onPressed: onOpenExternally,
-            ),
+            Expanded(child: skip),
+            const SizedBox(width: 10),
+            play,
+            const SizedBox(width: 10),
+            Expanded(child: like),
           ],
         ),
-        if (controller.previewError != null || !canPlay) ...[
-          const SizedBox(height: 10),
-          Text(
-            controller.previewError ??
-                'No preview for this song. Open it on YouTube Music to listen.',
-            textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.bodySmall
-                ?.copyWith(color: scheme.onSurfaceVariant),
+        const SizedBox(height: 10),
+        Transform.translate(
+          offset: const Offset(-8, 0),
+          child: Wrap(
+            spacing: 6,
+            children: [
+              Tooltip(
+                message: _undoTip,
+                child: TextButton.icon(
+                  style: quiet,
+                  onPressed: undo,
+                  icon: const Icon(Icons.undo_rounded, size: 18),
+                  label: const Text('Undo'),
+                ),
+              ),
+              Tooltip(
+                message: _openTip,
+                child: TextButton.icon(
+                  style: quiet,
+                  onPressed: onOpenExternally,
+                  icon: const Icon(Icons.open_in_new_rounded, size: 18),
+                  label: const Text('Open in YouTube Music'),
+                ),
+              ),
+            ],
           ),
-        ],
+        ),
+        if (messageText != null) ...[const SizedBox(height: 6), messageText],
       ],
     );
   }
 }
 
-class _RoundButton extends StatelessWidget {
-  const _RoundButton({
+/// Skip / Like: a flat bordered button with a colored icon, an optional
+/// label and the arrow key that does the same thing.
+class _SwipeButton extends StatelessWidget {
+  const _SwipeButton({
     required this.tooltip,
     required this.icon,
-    required this.size,
-    required this.background,
-    required this.foreground,
+    required this.iconColor,
+    required this.keyHint,
     required this.onPressed,
-    this.border,
-    this.isLoading = false,
+    this.label,
   });
 
   final String tooltip;
   final IconData icon;
-  final double size;
-  final Color background;
-  final Color foreground;
-  final Color? border;
-  final VoidCallback? onPressed;
-  final bool isLoading;
+  final Color iconColor;
+  final String keyHint;
+  final String? label;
+  final VoidCallback onPressed;
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = SwipeColors.of(context);
+    return Tooltip(
+      message: tooltip,
+      child: Semantics(
+        button: true,
+        label: tooltip,
+        excludeSemantics: true,
+        child: Material(
+          color: theme.colorScheme.surface,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(10),
+            side: BorderSide(color: colors.line),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onPressed,
+            child: SizedBox(
+              height: 52,
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(icon, size: 24, color: iconColor),
+                  if (label != null) ...[
+                    const SizedBox(width: 8),
+                    Text(
+                      label!,
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      keyHint,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: colors.mutedText,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _PlayButton extends StatelessWidget {
+  const _PlayButton({required this.controller, required this.canPlay});
+
+  final DiscoverController controller;
+  final bool canPlay;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = SwipeColors.of(context);
+    final tooltip = !canPlay
+        ? 'No preview available'
+        : controller.isPlaying
+        ? 'Pause preview (Space)'
+        : 'Play preview (Space)';
+    const size = 60.0;
+    return Tooltip(
+      message: tooltip,
+      child: Semantics(
+        button: true,
+        enabled: canPlay,
+        label: tooltip,
+        excludeSemantics: true,
+        child: Opacity(
+          opacity: canPlay ? 1 : 0.4,
+          child: Material(
+            color: colors.accent,
+            shape: const CircleBorder(),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: canPlay ? controller.togglePlayback : null,
+              child: SizedBox.square(
+                dimension: size,
+                child: Center(
+                  child: controller.isPreviewLoading
+                      ? SizedBox.square(
+                          dimension: 22,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2.5,
+                            color: colors.onAccent,
+                          ),
+                        )
+                      : Icon(
+                          controller.isPlaying
+                              ? Icons.pause_rounded
+                              : Icons.play_arrow_rounded,
+                          size: 34,
+                          color: colors.onAccent,
+                        ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SquareIconButton extends StatelessWidget {
+  const _SquareIconButton({
+    required this.tooltip,
+    required this.icon,
+    required this.onPressed,
+  });
+
+  final String tooltip;
+  final IconData icon;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = SwipeColors.of(context);
     final enabled = onPressed != null;
     return Tooltip(
       message: tooltip,
@@ -480,37 +828,84 @@ class _RoundButton extends StatelessWidget {
         enabled: enabled,
         label: tooltip,
         excludeSemantics: true,
-        child: Opacity(
-          opacity: enabled ? 1 : 0.4,
-          child: Material(
-            color: background,
-            shape: CircleBorder(
-              side: border == null
-                  ? BorderSide.none
-                  : BorderSide(color: border!),
-            ),
-            child: InkWell(
-              customBorder: const CircleBorder(),
-              onTap: onPressed,
-              child: SizedBox(
-                width: size,
-                height: size,
-                child: Center(
-                  child: isLoading
-                      ? SizedBox(
-                          width: size * 0.4,
-                          height: size * 0.4,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 3,
-                            color: foreground,
-                          ),
-                        )
-                      : Icon(icon, size: size * 0.5, color: foreground),
-                ),
+        child: Material(
+          color: theme.colorScheme.surface,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(10),
+            side: BorderSide(color: colors.line),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onPressed,
+            child: SizedBox.square(
+              dimension: 46,
+              child: Icon(
+                icon,
+                size: 22,
+                color: enabled
+                    ? theme.colorScheme.onSurface
+                    : colors.mutedText.withValues(alpha: 0.5),
               ),
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// "Up next" with the next cover thumbnail: real information instead of a
+/// decorative stack of cards.
+class _UpNext extends StatelessWidget {
+  const _UpNext({required this.track});
+
+  final SongTrack track;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = SwipeColors.of(context);
+    return Container(
+      margin: const EdgeInsets.only(top: 28),
+      padding: const EdgeInsets.only(top: 16),
+      decoration: BoxDecoration(
+        border: Border(top: BorderSide(color: colors.line)),
+      ),
+      child: Row(
+        children: [
+          TrackArtwork(url: track.albumArtUrl, size: 40, borderRadius: 4),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Up next',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: colors.mutedText,
+                  ),
+                ),
+                Text.rich(
+                  TextSpan(
+                    children: [
+                      TextSpan(
+                        text: track.name,
+                        style: const TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                      TextSpan(
+                        text: ' · ${track.artist}',
+                        style: TextStyle(color: colors.mutedText),
+                      ),
+                    ],
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodyMedium,
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }

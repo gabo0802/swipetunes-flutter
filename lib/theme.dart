@@ -1,19 +1,88 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
+/// WCAG 2.x contrast ratio between two opaque colors (1–21).
+double contrastRatio(Color a, Color b) {
+  final la = a.computeLuminance();
+  final lb = b.computeLuminance();
+  return (math.max(la, lb) + 0.05) / (math.min(la, lb) + 0.05);
+}
+
+/// Typography helpers. The whole app uses Archivo (bundled variable font);
+/// titles use its condensed width so long song names still fit.
+abstract final class SwipeType {
+  static const family = 'Archivo';
+
+  /// Condensed poster cut for song titles and page headings.
+  static TextStyle display(double size, {Color? color}) => TextStyle(
+    fontFamily: family,
+    fontSize: size,
+    height: 1.0,
+    fontWeight: FontWeight.w800,
+    fontVariations: const [FontVariation('wdth', 72)],
+    color: color,
+  );
+
+  /// Wide cut used only for the "swipetunes" wordmark.
+  static TextStyle wordmark(double size, {Color? color}) => TextStyle(
+    fontFamily: family,
+    fontSize: size,
+    height: 1.0,
+    fontWeight: FontWeight.w800,
+    letterSpacing: -0.02 * size,
+    fontVariations: const [FontVariation('wdth', 118)],
+    color: color,
+  );
+}
+
 /// App-specific colors that Material's ColorScheme has no slot for.
+///
+/// Most of these are tinted from the current cover art (see
+/// [SwipeTunesTheme.light]); the sidebar stays neutral.
 @immutable
 class SwipeColors extends ThemeExtension<SwipeColors> {
   const SwipeColors({
+    required this.canvas,
+    required this.sidebar,
+    required this.surfaceHigh,
+    required this.line,
+    required this.mutedText,
+    required this.accent,
+    required this.onAccent,
+    required this.accentText,
     required this.like,
     required this.onLike,
     required this.likeContainer,
     required this.nope,
     required this.onNope,
     required this.nopeContainer,
-    required this.brand,
-    required this.mutedText,
   });
 
+  /// Page background, lightly tinted with the cover's hue.
+  final Color canvas;
+
+  /// Navigation rail / bar background. Never tinted.
+  final Color sidebar;
+
+  /// Selected nav item, hovered row, secondary fills.
+  final Color surfaceHigh;
+
+  /// Hairlines and borders.
+  final Color line;
+
+  /// Secondary text. ≥ 4.5:1 on canvas, surface and [surfaceHigh].
+  final Color mutedText;
+
+  /// Cover-derived accent: play button, playing row, progress.
+  /// [onAccent] on it is ≥ 4.5:1.
+  final Color accent;
+  final Color onAccent;
+
+  /// [accent] adjusted to be readable as text (≥ 4.5:1 on [surfaceHigh]).
+  final Color accentText;
+
+  /// Like / skip colors for icons and stamps (≥ 3:1 on surfaces).
   final Color like;
   final Color onLike;
   final Color likeContainer;
@@ -21,35 +90,41 @@ class SwipeColors extends ThemeExtension<SwipeColors> {
   final Color onNope;
   final Color nopeContainer;
 
-  /// Wordmark / accent blue. Meets 4.5:1 on the page background.
-  final Color brand;
-
-  /// Secondary text. Meets 4.5:1 on the page and card backgrounds.
-  final Color mutedText;
-
   static SwipeColors of(BuildContext context) =>
       Theme.of(context).extension<SwipeColors>()!;
 
   @override
   SwipeColors copyWith({
+    Color? canvas,
+    Color? sidebar,
+    Color? surfaceHigh,
+    Color? line,
+    Color? mutedText,
+    Color? accent,
+    Color? onAccent,
+    Color? accentText,
     Color? like,
     Color? onLike,
     Color? likeContainer,
     Color? nope,
     Color? onNope,
     Color? nopeContainer,
-    Color? brand,
-    Color? mutedText,
   }) {
     return SwipeColors(
+      canvas: canvas ?? this.canvas,
+      sidebar: sidebar ?? this.sidebar,
+      surfaceHigh: surfaceHigh ?? this.surfaceHigh,
+      line: line ?? this.line,
+      mutedText: mutedText ?? this.mutedText,
+      accent: accent ?? this.accent,
+      onAccent: onAccent ?? this.onAccent,
+      accentText: accentText ?? this.accentText,
       like: like ?? this.like,
       onLike: onLike ?? this.onLike,
       likeContainer: likeContainer ?? this.likeContainer,
       nope: nope ?? this.nope,
       onNope: onNope ?? this.onNope,
       nopeContainer: nopeContainer ?? this.nopeContainer,
-      brand: brand ?? this.brand,
-      mutedText: mutedText ?? this.mutedText,
     );
   }
 
@@ -58,163 +133,338 @@ class SwipeColors extends ThemeExtension<SwipeColors> {
     if (other is! SwipeColors) {
       return this;
     }
+    Color l(Color a, Color b) => Color.lerp(a, b, t)!;
     return SwipeColors(
-      like: Color.lerp(like, other.like, t)!,
-      onLike: Color.lerp(onLike, other.onLike, t)!,
-      likeContainer: Color.lerp(likeContainer, other.likeContainer, t)!,
-      nope: Color.lerp(nope, other.nope, t)!,
-      onNope: Color.lerp(onNope, other.onNope, t)!,
-      nopeContainer: Color.lerp(nopeContainer, other.nopeContainer, t)!,
-      brand: Color.lerp(brand, other.brand, t)!,
-      mutedText: Color.lerp(mutedText, other.mutedText, t)!,
+      canvas: l(canvas, other.canvas),
+      sidebar: l(sidebar, other.sidebar),
+      surfaceHigh: l(surfaceHigh, other.surfaceHigh),
+      line: l(line, other.line),
+      mutedText: l(mutedText, other.mutedText),
+      accent: l(accent, other.accent),
+      onAccent: l(onAccent, other.onAccent),
+      accentText: l(accentText, other.accentText),
+      like: l(like, other.like),
+      onLike: l(onLike, other.onLike),
+      likeContainer: l(likeContainer, other.likeContainer),
+      nope: l(nope, other.nope),
+      onNope: l(onNope, other.onNope),
+      nopeContainer: l(nopeContainer, other.nopeContainer),
     );
   }
 }
 
 class SwipeTunesTheme {
-  static const Color _mint = Color(0xFF8EDFC6);
-  static const Color _pink = Color(0xFFF3A4B0);
-  static const Color _ink = Color(0xFF1F1F1F);
+  /// Used until the first cover's color is known.
+  static const Color defaultCover = Color(0xFFC8462F);
 
-  static ThemeData light() {
-    const background = Color(0xFFF6F0CF);
-    const surface = Color(0xFFFFFBEB);
-    const colors = SwipeColors(
-      like: _mint,
-      onLike: _ink,
-      likeContainer: Color(0xFFE1F4EA),
-      nope: _pink,
-      onNope: _ink,
-      nopeContainer: Color(0xFFFBE4E8),
-      brand: Color(0xFF3F55B5), // 5.7:1 on background
-      mutedText: Color(0xFF555555), // 6.1:1 on background
+  static const Color _inkLight = Color(0xFF1A1614);
+  static const Color _inkDark = Color(0xFFF2EEEA);
+
+  static ThemeData light({Color cover = defaultCover}) {
+    final p = _Tint(cover);
+    const surface = Colors.white;
+    final surfaceHigh = p.hsl(sat: 0.25, light: 0.89);
+    final colors = SwipeColors(
+      canvas: p.hsl(sat: 0.35, light: 0.93),
+      sidebar: const Color(0xFFFBFAF8),
+      surfaceHigh: surfaceHigh,
+      line: p.hsl(sat: 0.2, light: 0.83),
+      mutedText: _readable(p.hsl(sat: 0.08, light: 0.36), surfaceHigh),
+      accent: p.accent,
+      onAccent: Colors.white,
+      accentText: _readable(p.accent, surfaceHigh),
+      like: const Color(0xFF16794D),
+      onLike: Colors.white,
+      likeContainer: const Color(0xFFDCEFE3),
+      nope: const Color(0xFFC2334A),
+      onNope: Colors.white,
+      nopeContainer: const Color(0xFFF8DEE1),
     );
-    final scheme =
-        ColorScheme.fromSeed(
-          seedColor: _mint,
-          brightness: Brightness.light,
-        ).copyWith(
-          primary: const Color(0xFF3F55B5),
-          onPrimary: Colors.white,
-          secondary: _mint,
-          onSecondary: _ink,
-          surface: surface,
-          onSurface: _ink,
-          onSurfaceVariant: colors.mutedText,
-          outline: const Color(0xFFD9CF9E),
-          outlineVariant: const Color(0xFFE7DFB8),
-          error: const Color(0xFFB3261E),
-        );
-    return _build(scheme, background, colors);
+    return _build(Brightness.light, colors, surface, _inkLight);
   }
 
-  static ThemeData dark() {
-    const background = Color(0xFF181715);
-    const surface = Color(0xFF24221E);
-    const colors = SwipeColors(
-      like: _mint,
-      onLike: _ink,
-      likeContainer: Color(0xFF1F3A31),
-      nope: _pink,
-      onNope: _ink,
-      nopeContainer: Color(0xFF45252B),
-      brand: Color(0xFFA9BCFF),
-      mutedText: Color(0xFFBDBAB0),
+  static ThemeData dark({Color cover = defaultCover}) {
+    final p = _Tint(cover);
+    final surface = p.hsl(sat: 0.18, light: 0.12);
+    final surfaceHigh = p.hsl(sat: 0.15, light: 0.165);
+    final colors = SwipeColors(
+      canvas: p.hsl(sat: 0.3, light: 0.085),
+      sidebar: const Color(0xFF111111),
+      surfaceHigh: surfaceHigh,
+      line: p.hsl(sat: 0.12, light: 0.22),
+      mutedText: _readable(p.hsl(sat: 0.08, light: 0.66), surfaceHigh),
+      accent: p.accent,
+      onAccent: Colors.white,
+      accentText: _readable(p.accent, surfaceHigh),
+      like: const Color(0xFF4CC38A),
+      onLike: const Color(0xFF06281B),
+      likeContainer: const Color(0xFF173A2A),
+      nope: const Color(0xFFF0717F),
+      onNope: const Color(0xFF2A0A0E),
+      nopeContainer: const Color(0xFF45232A),
     );
-    final scheme =
-        ColorScheme.fromSeed(
-          seedColor: _mint,
-          brightness: Brightness.dark,
-        ).copyWith(
-          primary: const Color(0xFFA9BCFF),
-          onPrimary: const Color(0xFF14224F),
-          secondary: _mint,
-          onSecondary: _ink,
-          surface: surface,
-          onSurface: const Color(0xFFF2EFE6),
-          onSurfaceVariant: colors.mutedText,
-          outline: const Color(0xFF4A463C),
-          outlineVariant: const Color(0xFF3A372F),
-          error: const Color(0xFFF2B8B5),
-        );
-    return _build(scheme, background, colors);
+    return _build(Brightness.dark, colors, surface, _inkDark);
+  }
+
+  /// Moves [color]'s lightness away from [background] until the pair
+  /// reaches [min] contrast.
+  static Color _readable(Color color, Color background, {double min = 4.5}) {
+    final darken = background.computeLuminance() > 0.18;
+    var hsl = HSLColor.fromColor(color);
+    for (var i = 0; i < 50; i++) {
+      if (contrastRatio(hsl.toColor(), background) >= min) {
+        break;
+      }
+      final l = hsl.lightness + (darken ? -0.02 : 0.02);
+      hsl = hsl.withLightness(l.clamp(0.0, 1.0));
+    }
+    return hsl.toColor();
   }
 
   static ThemeData _build(
-    ColorScheme scheme,
-    Color background,
+    Brightness brightness,
     SwipeColors colors,
+    Color surface,
+    Color ink,
   ) {
-    final base = ThemeData(colorScheme: scheme, useMaterial3: true);
+    final isDark = brightness == Brightness.dark;
+    final paper = isDark ? const Color(0xFF111111) : Colors.white;
+    final scheme =
+        ColorScheme.fromSeed(
+          seedColor: colors.accent,
+          brightness: brightness,
+        ).copyWith(
+          primary: ink,
+          onPrimary: paper,
+          secondary: colors.accent,
+          onSecondary: colors.onAccent,
+          surface: surface,
+          onSurface: ink,
+          onSurfaceVariant: colors.mutedText,
+          surfaceContainerLowest: surface,
+          surfaceContainerLow: surface,
+          surfaceContainer: surface,
+          surfaceContainerHigh: colors.surfaceHigh,
+          surfaceContainerHighest: colors.surfaceHigh,
+          outline: colors.line,
+          outlineVariant: colors.line,
+          error: isDark ? const Color(0xFFF2B8B5) : const Color(0xFFB3261E),
+          inverseSurface: ink,
+          onInverseSurface: paper,
+        );
+
+    final base = ThemeData(
+      colorScheme: scheme,
+      useMaterial3: true,
+      fontFamily: SwipeType.family,
+    );
+    final text = base.textTheme;
+    TextStyle condensed(TextStyle? s) => s!.copyWith(
+      fontWeight: FontWeight.w800,
+      height: 1.0,
+      fontVariations: const [FontVariation('wdth', 72)],
+    );
+    final textTheme = text.copyWith(
+      displayLarge: condensed(text.displayLarge),
+      displayMedium: condensed(text.displayMedium),
+      displaySmall: condensed(text.displaySmall),
+      headlineLarge: condensed(text.headlineLarge),
+      headlineMedium: condensed(text.headlineMedium),
+      headlineSmall: condensed(text.headlineSmall),
+      titleLarge: text.titleLarge?.copyWith(fontWeight: FontWeight.w600),
+      titleMedium: text.titleMedium?.copyWith(fontWeight: FontWeight.w600),
+      labelLarge: text.labelLarge?.copyWith(fontWeight: FontWeight.w600),
+    );
+    final small = BorderRadius.circular(8);
+
     return base.copyWith(
-      scaffoldBackgroundColor: background,
+      scaffoldBackgroundColor: colors.canvas,
+      textTheme: textTheme,
       extensions: [colors],
+      dividerColor: colors.line,
+      dividerTheme: DividerThemeData(color: colors.line, space: 1),
       appBarTheme: AppBarTheme(
         centerTitle: false,
-        backgroundColor: background,
-        foregroundColor: colors.brand,
+        backgroundColor: colors.canvas,
+        foregroundColor: ink,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
+        scrolledUnderElevation: 0,
       ),
       cardTheme: CardThemeData(
-        color: scheme.surface,
+        color: surface,
         elevation: 0,
         margin: EdgeInsets.zero,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(20),
-          side: BorderSide(color: scheme.outlineVariant),
+          borderRadius: BorderRadius.circular(12),
+          side: BorderSide(color: colors.line),
+        ),
+      ),
+      listTileTheme: ListTileThemeData(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
+        selectedColor: ink,
+        selectedTileColor: colors.surfaceHigh,
+        subtitleTextStyle: textTheme.bodyMedium?.copyWith(
+          color: colors.mutedText,
         ),
       ),
       navigationBarTheme: NavigationBarThemeData(
-        backgroundColor: background,
-        indicatorColor: _mint,
+        backgroundColor: colors.sidebar,
+        surfaceTintColor: Colors.transparent,
+        indicatorColor: Colors.transparent,
         iconTheme: WidgetStateProperty.resolveWith((states) {
           final selected = states.contains(WidgetState.selected);
-          return IconThemeData(color: selected ? _ink : colors.mutedText);
+          return IconThemeData(color: selected ? ink : colors.mutedText);
         }),
         labelTextStyle: WidgetStateProperty.resolveWith((states) {
           final selected = states.contains(WidgetState.selected);
           return TextStyle(
-            color: selected ? scheme.onSurface : colors.mutedText,
-            fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+            fontFamily: SwipeType.family,
+            fontSize: 12,
+            color: selected ? ink : colors.mutedText,
+            fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
           );
         }),
       ),
       navigationRailTheme: NavigationRailThemeData(
-        backgroundColor: background,
-        indicatorColor: _mint,
-        selectedIconTheme: const IconThemeData(color: _ink),
+        backgroundColor: colors.sidebar,
+        indicatorColor: colors.surfaceHigh,
+        indicatorShape: RoundedRectangleBorder(borderRadius: small),
+        selectedIconTheme: IconThemeData(color: ink),
         unselectedIconTheme: IconThemeData(color: colors.mutedText),
         selectedLabelTextStyle: TextStyle(
-          color: scheme.onSurface,
-          fontWeight: FontWeight.w700,
+          fontFamily: SwipeType.family,
+          color: ink,
+          fontWeight: FontWeight.w600,
         ),
-        unselectedLabelTextStyle: TextStyle(color: colors.mutedText),
+        unselectedLabelTextStyle: TextStyle(
+          fontFamily: SwipeType.family,
+          color: colors.mutedText,
+        ),
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
-          backgroundColor: _mint,
-          foregroundColor: _ink,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(14),
+          backgroundColor: ink,
+          foregroundColor: paper,
+          minimumSize: const Size(64, 44),
+          textStyle: const TextStyle(
+            fontFamily: SwipeType.family,
+            fontWeight: FontWeight.w600,
           ),
+          shape: RoundedRectangleBorder(borderRadius: small),
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
-          foregroundColor: scheme.onSurface,
-          side: BorderSide(color: scheme.outline),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(14),
+          foregroundColor: ink,
+          backgroundColor: surface,
+          minimumSize: const Size(64, 44),
+          side: BorderSide(color: colors.line),
+          textStyle: const TextStyle(
+            fontFamily: SwipeType.family,
+            fontWeight: FontWeight.w600,
           ),
+          shape: RoundedRectangleBorder(borderRadius: small),
         ),
       ),
-      snackBarTheme: const SnackBarThemeData(
+      textButtonTheme: TextButtonThemeData(
+        style: TextButton.styleFrom(
+          foregroundColor: ink,
+          textStyle: const TextStyle(
+            fontFamily: SwipeType.family,
+            fontWeight: FontWeight.w600,
+          ),
+          shape: RoundedRectangleBorder(borderRadius: small),
+        ),
+      ),
+      segmentedButtonTheme: SegmentedButtonThemeData(
+        style: SegmentedButton.styleFrom(
+          selectedBackgroundColor: colors.surfaceHigh,
+          selectedForegroundColor: ink,
+          foregroundColor: colors.mutedText,
+          side: BorderSide(color: colors.line),
+          shape: RoundedRectangleBorder(borderRadius: small),
+        ),
+      ),
+      chipTheme: ChipThemeData(
+        backgroundColor: surface,
+        side: BorderSide(color: colors.line),
+        shape: RoundedRectangleBorder(borderRadius: small),
+      ),
+      switchTheme: SwitchThemeData(
+        thumbColor: WidgetStateProperty.resolveWith(
+          (s) => s.contains(WidgetState.selected) ? paper : colors.mutedText,
+        ),
+        trackColor: WidgetStateProperty.resolveWith(
+          (s) => s.contains(WidgetState.selected) ? ink : colors.surfaceHigh,
+        ),
+        trackOutlineColor: WidgetStateProperty.resolveWith(
+          (s) => s.contains(WidgetState.selected) ? ink : colors.line,
+        ),
+      ),
+      progressIndicatorTheme: ProgressIndicatorThemeData(
+        color: ink,
+        linearTrackColor: colors.line,
+        circularTrackColor: Colors.transparent,
+      ),
+      badgeTheme: BadgeThemeData(
+        backgroundColor: colors.surfaceHigh,
+        textColor: ink,
+      ),
+      tooltipTheme: TooltipThemeData(
+        decoration: BoxDecoration(color: ink, borderRadius: small),
+        textStyle: TextStyle(
+          fontFamily: SwipeType.family,
+          color: paper,
+          fontSize: 12.5,
+        ),
+        waitDuration: const Duration(milliseconds: 400),
+      ),
+      dialogTheme: DialogThemeData(
+        backgroundColor: surface,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        titleTextStyle: textTheme.titleLarge?.copyWith(color: ink),
+      ),
+      snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
-        backgroundColor: _ink,
-        contentTextStyle: TextStyle(color: Colors.white),
-        actionTextColor: _mint,
+        backgroundColor: ink,
+        contentTextStyle: TextStyle(color: paper, fontFamily: SwipeType.family),
+        actionTextColor: paper,
+        shape: RoundedRectangleBorder(borderRadius: small),
       ),
     );
+  }
+}
+
+/// Derives tinted neutrals and an accent from one cover color.
+class _Tint {
+  _Tint(Color cover) : _hsl = HSLColor.fromColor(cover);
+
+  final HSLColor _hsl;
+
+  /// Same hue as the cover; saturation capped at [sat] so near-grey covers
+  /// stay grey.
+  Color hsl({required double sat, required double light}) => HSLColor.fromAHSL(
+    1,
+    _hsl.hue,
+    math.min(_hsl.saturation, sat),
+    light,
+  ).toColor();
+
+  /// Vivid version of the cover color, darkened until white on it is
+  /// ≥ 4.5:1. Grey covers keep a grey accent.
+  Color get accent {
+    final sat = _hsl.saturation < 0.12
+        ? _hsl.saturation
+        : _hsl.saturation.clamp(0.45, 0.8);
+    var c = HSLColor.fromAHSL(1, _hsl.hue, sat, math.min(_hsl.lightness, 0.5));
+    for (var i = 0; i < 50; i++) {
+      if (contrastRatio(c.toColor(), Colors.white) >= 4.5) {
+        break;
+      }
+      c = c.withLightness(math.max(0, c.lightness - 0.02));
+    }
+    return c.toColor();
   }
 }

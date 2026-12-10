@@ -68,7 +68,7 @@ class RecommendationEngine {
     Set<String> excludedTrackIds = const {},
     TasteProfile taste = TasteProfile.empty,
     int batchSize = 20,
-    bool discoveryOnly = true,
+    bool discoveryOnly = false,
   }) async {
     Object? lastError;
     Future<T?> attempt<T>(Future<T> Function() task) async {

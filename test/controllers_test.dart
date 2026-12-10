@@ -272,12 +272,12 @@ void main() {
       expect(library.tasteFor('OTHER').likedArtistIds, isEmpty);
     });
 
-    test('turning discovery off rebuilds the deck', () async {
+    test('turning discovery on rebuilds the deck', () async {
       final (discover, _, _) = await setUpDeck();
       await discover.loadBatch(reset: true);
       final before = discover.currentTrack;
-      await discover.setDiscoveryOnly(false);
-      expect(discover.discoveryOnly, isFalse);
+      await discover.setDiscoveryOnly(true);
+      expect(discover.discoveryOnly, isTrue);
       expect(discover.status, DiscoverStatus.ready);
       expect(discover.currentTrack, isNotNull);
       expect(before, isNotNull);
